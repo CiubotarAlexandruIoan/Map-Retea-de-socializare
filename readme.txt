@@ -1,7 +1,8 @@
 Laborator 4 - Retea de socializare (refactorizare in stil Java 8)
 
 Aplicatia face ce facea la laboratorul 3 (aceleasi fisiere de date, aceleasi mesaje de eroare, aceleasi
-rezultate). Singurele adaosuri: regula noua de validare (vezi 2) si sortarea prieteniilor dupa data.
+rezultate). Singurele adaosuri: regula noua de validare (vezi 2), sortarea prieteniilor dupa data si optiunea
+9 din meniu (cautare de utilizatori dupa criterii, cu UserCriteria), doar din consola.
 
 1. Tabel inainte / dupa (bucle inlocuite)
  Clasa.metoda                      | Lab 3                         | Lab 4 (operatii de stream)
@@ -39,9 +40,14 @@ rezultate). Singurele adaosuri: regula noua de validare (vezi 2) si sortarea pri
 - Validator<T> (@FunctionalInterface, metoda default andThen): in Main, regula noua este o lambda (prenumele
   si numele au cel putin 2 caractere), compusa cu UserValidator prin andThen, fara clasa noua si fara a
   modifica UserValidator. Atentie: este o regula noua, deci un nume de o litera nu mai este acceptat.
-- Predicate<User>/Predicate<Friendship>: UserCriteria (firstNameStartingWith), FriendshipCriteria (involving),
-  folosite prin Repository.findAll(Predicate) (metoda default: removeUser, UserService.findUsers) si
-  combinabile cu and/or/negate. Nu exista findByLastName in repository.
+- Predicate<User>/Predicate<Friendship>: UserCriteria (firstNameStartingWith, lastNameStartingWith,
+  hasShortLastName), FriendshipCriteria (involving), folosite prin Repository.findAll(Predicate) (metoda
+  default: removeUser, UserService.findUsers) si combinate cu or/negate. Nu exista findByLastName in repository.
+- Optiunea 9 din meniu (ConsoleUI.searchUsers): utilizatorul alege din consola un criteriu (1 prenumele
+  incepe cu, 2 numele incepe cu, 3 prenumele sau numele incepe cu = or, 4 prenumele nu incepe cu = negate,
+  5 nume scurt, cel mult 4 caractere). Criteriile sunt intr-un Map<String, Supplier<Predicate<User>>>
+  (ConsoleUI.initSearchCriteria): un criteriu nou inseamna o lambda in plus, fara metoda noua in repository
+  sau service. Rezultatul vine din UserService.findUsers, sortat dupa nume, apoi prenume.
 - Function<Validator<E>, Repository<ID, E>>: RepositoryFactory, cate un Map<RepositoryType, Function>
   pentru utilizatori si prietenii; nu mai exista switch in factory.
 - Function<String, E> si Function<E, String>: FileRepository (conversia linie <-> entitate).
@@ -49,7 +55,7 @@ rezultate). Singurele adaosuri: regula noua de validare (vezi 2) si sortarea pri
   FriendshipService.getAllFriendships; comparingInt in Network.mostSociableCommunities.
 - Runnable: actiunile din meniul ConsoleUI.
 - Referinte la metode: statica (FileFormats::parseUser, FileFormats::formatUser; UserCriteria::hasShortLastName
-  este o metoda statica boolean, folosibila ca `.or(UserCriteria::hasShortLastName)`), de instanta a unui obiect
+  este o metoda statica boolean, folosita ca Predicate<User> in criteriul 5 al optiunii 9), de instanta a unui obiect
   anume (System.out::println, friendshipRepository::delete, this::describe), de instanta a unui obiect oarecare
   (User::getId, Friendship::getId, Community::getLongestPath) si constructor (InMemoryRepository::new,
   ArrayList::new, TreeSet::new, TreeMap::new).

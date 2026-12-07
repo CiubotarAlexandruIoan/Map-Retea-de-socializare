@@ -4,6 +4,7 @@ import domain.Community;
 import domain.Friendship;
 import domain.User;
 import domain.UserCriteria;
+import exceptions.ServiceException;
 import exceptions.SocialNetworkException;
 import service.FriendshipService;
 import service.NetworkService;
@@ -17,12 +18,13 @@ import java.util.Optional;
 import java.util.Scanner;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Console-based user interface keeping the exact menu options from Lab 3,
- * refactored to Java 8 Streams and Method References.
+ * Console-based user interface: the menu options from Lab 3 (1-8), refactored to Java 8 Streams and
+ * Method References, plus option 9 (search users with the criteria from {@link UserCriteria}).
  */
 public class ConsoleUI {
 
@@ -31,12 +33,14 @@ public class ConsoleUI {
     private final NetworkService networkService;
     private final Scanner scanner = new Scanner(System.in);
     private final Map<String, Runnable> actions = new LinkedHashMap<>();
+    private final Map<String, Supplier<Predicate<User>>> searchCriteria = new LinkedHashMap<>();
 
     public ConsoleUI(UserService userService, FriendshipService friendshipService, NetworkService networkService) {
         this.userService = userService;
         this.friendshipService = friendshipService;
         this.networkService = networkService;
         initActions();
+        initSearchCriteria();
     }
     private void initActions() {
         actions.put("1", this::addUser);
@@ -47,6 +51,21 @@ public class ConsoleUI {
         actions.put("6", this::printMostSociableCommunity);
         actions.put("7", this::printUsers);
         actions.put("8", this::printFriendships);
+        actions.put("9", this::searchUsers);
+    }
+    /**
+     * The criteria of option 9. Each entry builds a {@link Predicate} (asking the console for the text it
+     * needs); a new criterion is one more lambda here, the repository and the service stay unchanged.
+     */
+    private void initSearchCriteria() {
+        searchCriteria.put("1", () -> UserCriteria.firstNameStartingWith(readLine("First name starts with: ").trim()));
+        searchCriteria.put("2", () -> UserCriteria.lastNameStartingWith(readLine("Last name starts with: ").trim()));
+        searchCriteria.put("3", () -> {
+            String prefix = readLine("First or last name starts with: ").trim();
+            return UserCriteria.firstNameStartingWith(prefix).or(UserCriteria.lastNameStartingWith(prefix));
+        });
+        searchCriteria.put("4", () -> UserCriteria.firstNameStartingWith(readLine("First name does NOT start with: ").trim()).negate());
+        searchCriteria.put("5", () -> UserCriteria::hasShortLastName);
     }
     /**
      * Runs the interactive console loop using {@link Stream#generate} without classic loops.
@@ -89,6 +108,7 @@ public class ConsoleUI {
         System.out.println("6. Most sociable community");
         System.out.println("7. List users");
         System.out.println("8. List friendships");
+        System.out.println("9. Search users");
         System.out.println("0. Exit");
     }
     private void addUser() {
@@ -153,6 +173,26 @@ public class ConsoleUI {
         friendships.stream()
                 .map(friendship -> describe(userService.getUser(friendship.getFirstUserId()))
                         + "  <->  " + describe(userService.getUser(friendship.getSecondUserId())))
+                .forEach(System.out::println);
+    }
+    private void searchUsers() {
+        System.out.println("Search users by:");
+        System.out.println("  1. First name starts with");
+        System.out.println("  2. Last name starts with");
+        System.out.println("  3. First or last name starts with");
+        System.out.println("  4. First name does not start with");
+        System.out.println("  5. Short last name (at most 4 characters)");
+        String choice = readLine("Criterion: ").trim();
+        Predicate<User> criterion = Optional.ofNullable(searchCriteria.get(choice))
+                .map(Supplier::get)
+                .orElseThrow(() -> new ServiceException("Unknown criterion " + choice));
+        List<User> found = userService.findUsers(criterion);
+        if (found.isEmpty()) {
+            System.out.println("No users found.");
+            return;
+        }
+        found.stream()
+                .map(this::describe)
                 .forEach(System.out::println);
     }
     private String describe(User user) {

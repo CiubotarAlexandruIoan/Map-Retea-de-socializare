@@ -31,4 +31,15 @@ public final class UserCriteria {
         return user -> user.getFirstName() != null
                 && user.getFirstName().toLowerCase().startsWith(prefix.toLowerCase());
     }
+
+    /**
+     * Returns a predicate that matches users whose last name starts with the given prefix (case-insensitive).
+     *
+     * @param prefix the prefix to match
+     * @return a predicate matching users by last name prefix
+     */
+    public static Predicate<User> lastNameStartingWith(String prefix) {
+        return user -> user.getLastName() != null
+                && user.getLastName().toLowerCase().startsWith(prefix.toLowerCase());
+    }
 }
