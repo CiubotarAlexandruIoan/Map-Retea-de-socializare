@@ -20,21 +20,22 @@ import ui.ConsoleUI;
 public class Main {
     public static void main(String[] args) {
         try {
-            RepositoryFactory factory = new RepositoryFactory(RepositoryConfig.load());
-            // Composing UserValidator with a new lambda validation rule via andThen (Requirement B.1)
-            //Validator<User> userValidator = new UserValidator().andThen(user -> {
-            //    if (user.getFirstName().length() < 2 || user.getLastName().length() < 2) {
-            //       throw new ValidationException("Invalid user: first name and last name must have at least 2 characters");
-            //    }
-            //});
-            Validator<User> userValidator = user -> { };
+            RepositoryConfig config = RepositoryConfig.load();
+            RepositoryFactory factory = new RepositoryFactory(config);
+            //Composing UserValidator with a new lambda validation rule via andThen (Requirement B.1)
+            Validator<User> userValidator = new UserValidator().andThen(user -> {
+                if (user.getFirstName().length() < 2 || user.getLastName().length() < 2) {
+                   throw new ValidationException("Invalid user: first name and last name must have at least 2 characters");
+                }
+            });
+
             Repository<Long, User> userRepository = factory.createUserRepository(userValidator);
             Repository<Tuple<Long, Long>, Friendship> friendshipRepository =
                     factory.createFriendshipRepository(new FriendshipValidator());
             UserService userService = new UserService(userRepository, friendshipRepository);
             FriendshipService friendshipService = new FriendshipService(userRepository, friendshipRepository);
             NetworkService networkService = new NetworkService(userRepository, friendshipRepository);
-            new ConsoleUI(userService, friendshipService, networkService).run();
+            new ConsoleUI(userService, friendshipService, networkService, config.getPageSize()).run();
         } catch (SocialNetworkException e) {
             System.err.println("Cannot start the application: " + e.getMessage());
         }

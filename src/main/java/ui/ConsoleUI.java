@@ -9,6 +9,7 @@ import exceptions.SocialNetworkException;
 import service.FriendshipService;
 import service.NetworkService;
 import service.UserService;
+import util.paging.Page;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -17,25 +18,38 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Scanner;
 import java.util.Set;
+import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Console-based user interface: the menu options from Lab 3 (1-8), refactored to Java 8 Streams and
- * Method References, plus option 9 (update user) and option 10 (search users with {@link UserCriteria}).
+ * Console-based user interface keeping the menu options from Lab 3 (refactored to Java 8 Streams and
+ * Method References), plus option 9 (update user), option 10 (friends of a user, paged) and
+ * option 11 (search users with {@link UserCriteria}).
  */
 public class ConsoleUI {
 
     private final UserService userService;
     private final FriendshipService friendshipService;
     private final NetworkService networkService;
+    private final int pageSize;
     private final Scanner scanner = new Scanner(System.in);
     private final Map<String, Runnable> actions = new LinkedHashMap<>();
     private final Map<String, Supplier<Predicate<User>>> searchCriteria = new LinkedHashMap<>();
 
-    public ConsoleUI(UserService userService, FriendshipService friendshipService, NetworkService networkService) {
+    /**
+     * Creates the console UI.
+     *
+     * @param userService       the user service
+     * @param friendshipService the friendship service
+     * @param networkService    the network service
+     * @param pageSize          how many users are shown on a page (from {@code page.size} in config.properties)
+     */
+    public ConsoleUI(UserService userService, FriendshipService friendshipService, NetworkService networkService,
+                     int pageSize) {
+        this.pageSize = pageSize;
         this.userService = userService;
         this.friendshipService = friendshipService;
         this.networkService = networkService;
@@ -52,10 +66,11 @@ public class ConsoleUI {
         actions.put("7", this::printUsers);
         actions.put("8", this::printFriendships);
         actions.put("9", this::updateUser);
-        actions.put("10", this::searchUsers);
+        actions.put("10", this::printFriendsOfUser);
+        actions.put("11", this::searchUsers);
     }
     /**
-     * The criteria of option 10. Each entry builds a {@link Predicate} (asking the console for the text it
+     * The criteria of option 11. Each entry builds a {@link Predicate} (asking the console for the text it
      * needs); a new criterion is one more lambda here, the repository and the service stay unchanged.
      */
     private void initSearchCriteria() {
@@ -108,7 +123,8 @@ public class ConsoleUI {
         System.out.println("7. List users");
         System.out.println("8. List friendships");
         System.out.println("9. Update user");
-        System.out.println("10. Search users");
+        System.out.println("10. List friends of a user");
+        System.out.println("11. Search users");
         System.out.println("0. Exit");
     }
     private void addUser() {
@@ -162,6 +178,10 @@ public class ConsoleUI {
         });
     }
     private void printUsers() {
+        if (userService.isPagingSupported()) {
+            browse("Users", pageNumber -> userService.getUsersPage(pageNumber, pageSize), "There are no users.");
+            return;
+        }
         Collection<User> users = userService.getAllUsers();
         if (users.isEmpty()) {
             System.out.println("There are no users.");
@@ -170,6 +190,71 @@ public class ConsoleUI {
         users.stream()
                 .map(this::describe)
                 .forEach(System.out::println);
+    }
+    private void printFriendsOfUser() {
+        User user = userService.getUser(readId("Id of the user: "));
+        browse("Friends of " + describe(user),
+                pageNumber -> friendshipService.getFriendsPage(user.getId(), pageNumber, pageSize),
+                describe(user) + " has no friends.");
+    }
+    /**
+     * Shows a paged list of users and lets the user move between pages ({@code n}ext, {@code p}revious,
+     * {@code q}uit). Every move asks the service for that page again, so the number of pages is always current.
+     *
+     * @param title        the heading shown above each page
+     * @param fetch        asks the service for the page with the given number (counted from 0)
+     * @param emptyMessage what to print when there is nothing to list
+     */
+    private void browse(String title, IntFunction<Page<User>> fetch, String emptyMessage) {
+        int[] current = {0};
+        Stream.generate(() -> showPage(title, fetch, emptyMessage, current))
+                .anyMatch(finished -> finished);
+    }
+    /**
+     * Shows the current page and executes one navigation command.
+     *
+     * @return true when browsing is over (nothing to list, or the user typed {@code q})
+     */
+    private boolean showPage(String title, IntFunction<Page<User>> fetch, String emptyMessage, int[] current) {
+        Page<User> page = fetch.apply(current[0]);
+        if (page.getTotalNumberOfElements() == 0) {
+            System.out.println(emptyMessage);
+            return true;
+        }
+        if (page.getElementsOnPage().isEmpty()) {
+            // users were removed meanwhile: go back to the last existing page
+            current[0] = page.getTotalPages(pageSize) - 1;
+            page = fetch.apply(current[0]);
+        }
+        int totalPages = page.getTotalPages(pageSize);
+        System.out.println(title + " - page " + (current[0] + 1) + " of " + totalPages
+                + " (" + page.getTotalNumberOfElements() + " in total):");
+        page.getElementsOnPage().stream()
+                .map(user -> "  " + describe(user))
+                .forEach(System.out::println);
+        System.out.print("[n]ext, [p]revious, [q]uit: ");
+        String command = scanner.hasNextLine() ? scanner.nextLine().trim().toLowerCase() : "q";
+        switch (command) {
+            case "n" -> {
+                if (current[0] >= totalPages - 1) {
+                    System.out.println("This is the last page.");
+                } else {
+                    current[0]++;
+                }
+            }
+            case "p" -> {
+                if (current[0] == 0) {
+                    System.out.println("This is the first page.");
+                } else {
+                    current[0]--;
+                }
+            }
+            case "q" -> {
+                return true;
+            }
+            default -> System.out.println("Unknown command.");
+        }
+        return false;
     }
     private void printFriendships() {
         Collection<Friendship> friendships = friendshipService.getAllFriendships();

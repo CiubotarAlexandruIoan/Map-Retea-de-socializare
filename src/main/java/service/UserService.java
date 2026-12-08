@@ -6,7 +6,10 @@ import domain.User;
 import exceptions.RepositoryException;
 import exceptions.ServiceException;
 import exceptions.ValidationException;
+import repository.PagingRepository;
 import repository.Repository;
+import util.paging.Page;
+import util.paging.Pageable;
 import domain.FriendshipCriteria;
 import domain.UserCriteria;
 import java.util.Collection;
@@ -105,6 +108,33 @@ public class UserService {
         return userRepository.findAll(criterion).stream()
                 .sorted(Comparator.comparing(User::getLastName).thenComparing(User::getFirstName))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Tells whether the users can be listed page by page (only for the DATABASE repository).
+     *
+     * @return true if {@link #getUsersPage(int, int)} can be used
+     */
+    public boolean isPagingSupported() {
+        return userRepository instanceof PagingRepository;
+    }
+
+    /**
+     * Returns one page of users, ordered by id.
+     *
+     * @param pageNumber the number of the page, counted from 0
+     * @param pageSize   the maximum number of users on the page
+     * @return the page with the total number of users; the list is empty for a page after the last one
+     * @throws IllegalArgumentException if {@code pageNumber < 0} or {@code pageSize <= 0}
+     * @throws ServiceException         if the configured repository does not support paging
+     * @throws RepositoryException      if the persistence layer fails
+     */
+    public Page<User> getUsersPage(int pageNumber, int pageSize) {
+        Pageable pageable = new Pageable(pageNumber, pageSize);
+        if (!(userRepository instanceof PagingRepository<Long, User> pagingRepository)) {
+            throw new ServiceException("Paging is available only for repository.type=DATABASE");
+        }
+        return pagingRepository.findAllOnPage(pageable);
     }
     private String clean(String text) {
         return Optional.ofNullable(text)

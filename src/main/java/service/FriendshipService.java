@@ -3,8 +3,12 @@ package service;
 import domain.Friendship;
 import domain.Tuple;
 import domain.User;
+import exceptions.RepositoryException;
 import exceptions.ServiceException;
+import repository.FriendshipPagingRepository;
 import repository.Repository;
+import util.paging.Page;
+import util.paging.Pageable;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -85,5 +89,26 @@ public class FriendshipService {
                         .thenComparing(Friendship::getFirstUserId)
                         .thenComparing(Friendship::getSecondUserId))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Returns one page of the friends of a user, ordered by id. A user without friends gives an empty
+     * page with total 0.
+     *
+     * @param userId     the id of the user whose friends are listed
+     * @param pageNumber the number of the page, counted from 0
+     * @param pageSize   the maximum number of friends on the page
+     * @return the page with the total number of friends; the list is empty for a page after the last one
+     * @throws IllegalArgumentException if {@code pageNumber < 0} or {@code pageSize <= 0}
+     * @throws ServiceException         if the user does not exist or the configured repository does not support paging
+     * @throws RepositoryException      if the persistence layer fails
+     */
+    public Page<User> getFriendsPage(Long userId, int pageNumber, int pageSize) {
+        Pageable pageable = new Pageable(pageNumber, pageSize);
+        if (!(friendshipRepository instanceof FriendshipPagingRepository pagingRepository)) {
+            throw new ServiceException("Paging is available only for repository.type=DATABASE");
+        }
+        requireUser(userId);
+        return pagingRepository.findFriendsOnPage(userId, pageable);
     }
 }

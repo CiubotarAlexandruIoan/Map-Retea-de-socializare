@@ -17,21 +17,24 @@ import java.util.function.Function;
  * Configuration loader for repository persistence settings from {@code config.properties}.
  */
 public class RepositoryConfig {
+    /** Page size used when {@code page.size} is missing from config.properties. */
+    private static final int DEFAULT_PAGE_SIZE = 5;
     private static final Path CONFIG_FILE = Paths.get("config.properties");
     private static final Map<RepositoryType, Function<Properties, RepositoryConfig>> LOADERS = new EnumMap<>(RepositoryType.class);
     static {
         LOADERS.put(RepositoryType.MEMORY,
-                props -> new RepositoryConfig(RepositoryType.MEMORY, null, null, null, null, null));
+                props -> new RepositoryConfig(RepositoryType.MEMORY, null, null, null, null, null, pageSize(props)));
         LOADERS.put(RepositoryType.FILE,
                 props -> new RepositoryConfig(RepositoryType.FILE,
                         require(props, "file.users"),
                         require(props, "file.friendships"),
-                        null, null, null));
+                        null, null, null, pageSize(props)));
         LOADERS.put(RepositoryType.DATABASE,
                 props -> new RepositoryConfig(RepositoryType.DATABASE, null, null,
                         require(props, "db.url"),
                         require(props, "db.user"),
-                        props.getProperty("db.password", "")));
+                        props.getProperty("db.password", ""),
+                        pageSize(props)));
     }
     private final RepositoryType type;
     private final String usersFile;
@@ -39,14 +42,16 @@ public class RepositoryConfig {
     private final String dbUrl;
     private final String dbUser;
     private final String dbPassword;
+    private final int pageSize;
     private RepositoryConfig(RepositoryType type, String usersFile, String friendshipsFile,
-                             String dbUrl, String dbUser, String dbPassword) {
+                             String dbUrl, String dbUser, String dbPassword, int pageSize) {
         this.type = type;
         this.usersFile = usersFile;
         this.friendshipsFile = friendshipsFile;
         this.dbUrl = dbUrl;
         this.dbUser = dbUser;
         this.dbPassword = dbPassword;
+        this.pageSize = pageSize;
     }
 
     /**
@@ -81,6 +86,24 @@ public class RepositoryConfig {
                     + "\" in config.properties (expected MEMORY, FILE or DATABASE)", e);
         }
     }
+    /**
+     * Reads {@code page.size} (the number of elements on a page); {@link #DEFAULT_PAGE_SIZE} if it is not set.
+     */
+    private static int pageSize(Properties properties) {
+        String text = Optional.ofNullable(properties.getProperty("page.size"))
+                .map(String::trim)
+                .filter(val -> !val.isEmpty())
+                .orElse(String.valueOf(DEFAULT_PAGE_SIZE));
+        try {
+            int size = Integer.parseInt(text);
+            if (size <= 0) {
+                throw new RepositoryException("page.size in config.properties must be greater than 0, but it is " + size);
+            }
+            return size;
+        } catch (NumberFormatException e) {
+            throw new RepositoryException("page.size in config.properties must be a whole number, but it is \"" + text + "\"", e);
+        }
+    }
     private static String require(Properties properties, String key) {
         return Optional.ofNullable(properties.getProperty(key))
                 .map(String::trim)
@@ -104,5 +127,13 @@ public class RepositoryConfig {
     }
     public String getDbPassword() {
         return dbPassword;
+    }
+    /**
+     * Returns the number of elements on a page, from {@code page.size} in config.properties.
+     *
+     * @return the page size, always greater than 0
+     */
+    public int getPageSize() {
+        return pageSize;
     }
 }
