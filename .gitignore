@@ -28,3 +28,11 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+### Lab 5: parola reală, nu se urcă în Git ###
+config.properties
+
+### Gradle / IntelliJ ###
+.gradle/
+build/
+.idea/
+*.iml

@@ -13,6 +13,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -30,16 +32,34 @@ public class FileRepository<ID, E extends Entity<ID>> extends InMemoryRepository
     private final Function<String, E> parser;
     private final Function<E, String> formatter;
     /**
-     * Creates a new file repository and loads existing entities from the given file.
+     * Creates a new file repository that requires every saved entity to have an id, and loads the
+     * existing entities from the given file.
      *
      * @param validator the entity validator
      * @param fileName  the path to the backing text file
      * @param parser    function that converts a text line into an entity
      * @param formatter function that converts an entity into a text line
+     * @throws RepositoryException if the file cannot be read or contains an invalid line
      */
     public FileRepository(Validator<E> validator, String fileName,
                           Function<String, E> parser, Function<E, String> formatter) {
-        super(validator);
+        this(validator, fileName, parser, formatter, null);
+    }
+    /**
+     * Creates a new file repository that generates the id of the entities saved without one, and
+     * loads the existing entities from the given file.
+     *
+     * @param validator   the entity validator
+     * @param fileName    the path to the backing text file
+     * @param parser      function that converts a text line into an entity
+     * @param formatter   function that converts an entity into a text line
+     * @param idGenerator computes a new id from the set of the existing ids; null if ids are required
+     * @throws RepositoryException if the file cannot be read or contains an invalid line
+     */
+    public FileRepository(Validator<E> validator, String fileName,
+                          Function<String, E> parser, Function<E, String> formatter,
+                          Function<Set<ID>, ID> idGenerator) {
+        super(validator, idGenerator);
         this.path = Paths.get(Objects.requireNonNull(fileName, "File name must not be null"));
         this.parser = Objects.requireNonNull(parser, "Parser function must not be null");
         this.formatter = Objects.requireNonNull(formatter, "Formatter function must not be null");
@@ -65,6 +85,27 @@ public class FileRepository<ID, E extends Entity<ID>> extends InMemoryRepository
             throw e;
         }
         return removed;
+    }
+    /**
+     * {@inheritDoc}
+     *
+     * @param entity the new state of the entity (must not be null and must have an id)
+     * @return empty if the entity was updated, the given entity if its id does not exist
+     * @throws RepositoryException if the file cannot be written (the in-memory change is undone)
+     */
+    @Override
+    public Optional<E> update(E entity) {
+        E previous = (entity == null || entity.getId() == null) ? null : entities.get(entity.getId());
+        Optional<E> result = super.update(entity);
+        if (result.isEmpty()) {
+            try {
+                writeToFile();
+            } catch (RepositoryException e) {
+                entities.put(entity.getId(), previous);
+                throw e;
+            }
+        }
+        return result;
     }
     private void loadFromFile() {
         if (!Files.exists(path)) {

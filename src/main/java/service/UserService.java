@@ -3,7 +3,9 @@ package service;
 import domain.Friendship;
 import domain.Tuple;
 import domain.User;
+import exceptions.RepositoryException;
 import exceptions.ServiceException;
+import exceptions.ValidationException;
 import repository.Repository;
 import domain.FriendshipCriteria;
 import domain.UserCriteria;
@@ -13,8 +15,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 /**
  * Service providing operations on {@link User} entities.
@@ -26,21 +26,39 @@ public class UserService {
         this.userRepository = userRepository;
         this.friendshipRepository = friendshipRepository;
     }
-    private <T> Stream<T> toStream(Iterable<T> iterable) {
-        return StreamSupport.stream(iterable.spliterator(), false);
-    }
     /**
-     * Adds a new user with an automatically generated ID.
+     * Adds a new user. The id is not chosen here: the repository (the database, for DATABASE) generates
+     * it and sets it on the returned user.
      *
      * @param firstName the user's first name
      * @param lastName  the user's last name
-     * @return the newly created user
+     * @return the newly created user, with the generated id
+     * @throws ValidationException if the name is not valid
+     * @throws RepositoryException if the persistence layer fails
      */
     public User addUser(String firstName, String lastName) {
         User user = new User(clean(firstName), clean(lastName));
-        user.setId(nextId());
         userRepository.save(user);
         return user;
+    }
+    /**
+     * Changes the name of an existing user; the id stays the same.
+     *
+     * @param id        the id of the user to change
+     * @param firstName the new first name
+     * @param lastName  the new last name
+     * @return the user with the new data
+     * @throws ServiceException    if no user with the given id exists
+     * @throws ValidationException if the new data is not valid
+     * @throws RepositoryException if the persistence layer fails
+     */
+    public User updateUser(Long id, String firstName, String lastName) {
+        User updated = new User(clean(firstName), clean(lastName));
+        updated.setId(id);
+        userRepository.update(updated).ifPresent(missing -> {
+            throw new ServiceException("There is no user with id " + id);
+        });
+        return updated;
     }
     /**
      * Removes a user and all friendships involving that user.
@@ -87,11 +105,6 @@ public class UserService {
         return userRepository.findAll(criterion).stream()
                 .sorted(Comparator.comparing(User::getLastName).thenComparing(User::getFirstName))
                 .collect(Collectors.toList());
-    }
-    private Long nextId() {
-        return toStream(userRepository.findAll())
-                .map(User::getId)
-                .reduce(0L, Long::max) + 1;
     }
     private String clean(String text) {
         return Optional.ofNullable(text)

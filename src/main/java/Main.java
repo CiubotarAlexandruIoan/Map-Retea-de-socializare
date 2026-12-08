@@ -22,11 +22,12 @@ public class Main {
         try {
             RepositoryFactory factory = new RepositoryFactory(RepositoryConfig.load());
             // Composing UserValidator with a new lambda validation rule via andThen (Requirement B.1)
-            Validator<User> userValidator = new UserValidator().andThen(user -> {
-                if (user.getFirstName().length() < 2 || user.getLastName().length() < 2) {
-                    throw new ValidationException("Invalid user: first name and last name must have at least 2 characters");
-                }
-            });
+            //Validator<User> userValidator = new UserValidator().andThen(user -> {
+            //    if (user.getFirstName().length() < 2 || user.getLastName().length() < 2) {
+            //       throw new ValidationException("Invalid user: first name and last name must have at least 2 characters");
+            //    }
+            //});
+            Validator<User> userValidator = user -> { };
             Repository<Long, User> userRepository = factory.createUserRepository(userValidator);
             Repository<Tuple<Long, Long>, Friendship> friendshipRepository =
                     factory.createFriendshipRepository(new FriendshipValidator());

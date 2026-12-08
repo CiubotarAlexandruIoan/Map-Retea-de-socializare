@@ -16,13 +16,12 @@ public class FriendshipValidator implements Validator<Friendship> {
         Long first=friendship.getFirstUserId();
         Long second=friendship.getSecondUserId();
         if(first==null || second==null){
-            errors.add("both ids must not be specified");
-        }
-        if(first.equals(second)){
+            errors.add("both ids must be specified");
+        } else if(first.equals(second)){
             errors.add("Both IDs are the same");
         }
         if(friendship.getDate()==null){
-            errors.add("date must not be specified");
+            errors.add("date must be specified");
         }
         if(!errors.isEmpty()){
             throw new ValidationException("Invalid friendship: "+String.join(", ", errors));

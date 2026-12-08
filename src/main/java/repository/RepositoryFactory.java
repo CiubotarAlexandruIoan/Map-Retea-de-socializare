@@ -9,12 +9,20 @@ import exceptions.RepositoryException;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
  * Factory for creating User and Friendship repositories using functional creators mapped by {@link RepositoryType}.
  */
 public class RepositoryFactory {
+    /**
+     * Id generator for the users kept in memory or in a file: the largest existing id plus one (1 if there is none).
+     * Not used for DATABASE, where the identity column of the table generates the id.
+     */
+    private static final Function<Set<Long>, Long> NEXT_USER_ID =
+            ids -> ids.stream().reduce(0L, Long::max) + 1;
+
     private final RepositoryConfig config;
     private final Map<RepositoryType, Function<Validator<User>, Repository<Long, User>>> userCreators =
             new EnumMap<>(RepositoryType.class);
@@ -28,13 +36,15 @@ public class RepositoryFactory {
     public RepositoryFactory(RepositoryConfig config) {
         this.config = config;
 
-        userCreators.put(RepositoryType.MEMORY, InMemoryRepository::new);
+        userCreators.put(RepositoryType.MEMORY,
+                validator -> new InMemoryRepository<>(validator, NEXT_USER_ID));
         userCreators.put(RepositoryType.FILE,
                 validator -> new FileRepository<>(
                         validator,
                         config.getUsersFile(),
                         FileFormats::parseUser,
-                        FileFormats::formatUser
+                        FileFormats::formatUser,
+                        NEXT_USER_ID
                 ));
         userCreators.put(RepositoryType.DATABASE,
                 validator -> new UserDbRepository(validator, config.getDbUrl(), config.getDbUser(), config.getDbPassword()));

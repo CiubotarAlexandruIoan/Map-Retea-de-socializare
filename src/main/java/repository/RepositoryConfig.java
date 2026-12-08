@@ -4,6 +4,9 @@ import exceptions.RepositoryException;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
@@ -14,9 +17,8 @@ import java.util.function.Function;
  * Configuration loader for repository persistence settings from {@code config.properties}.
  */
 public class RepositoryConfig {
-    private static final String RESOURCE = "/config.properties";
+    private static final Path CONFIG_FILE = Paths.get("config.properties");
     private static final Map<RepositoryType, Function<Properties, RepositoryConfig>> LOADERS = new EnumMap<>(RepositoryType.class);
-
     static {
         LOADERS.put(RepositoryType.MEMORY,
                 props -> new RepositoryConfig(RepositoryType.MEMORY, null, null, null, null, null));
@@ -31,14 +33,12 @@ public class RepositoryConfig {
                         require(props, "db.user"),
                         props.getProperty("db.password", "")));
     }
-
     private final RepositoryType type;
     private final String usersFile;
     private final String friendshipsFile;
     private final String dbUrl;
     private final String dbUser;
     private final String dbPassword;
-
     private RepositoryConfig(RepositoryType type, String usersFile, String friendshipsFile,
                              String dbUrl, String dbUser, String dbPassword) {
         this.type = type;
@@ -50,20 +50,23 @@ public class RepositoryConfig {
     }
 
     /**
-     * Loads the repository configuration from {@code /config.properties}.
+     * Loads the repository configuration from {@code config.properties} in the working directory
+     * (the file is not versioned because it holds the database password; copy
+     * {@code config.example.properties}). The only place that selects MEMORY, FILE or DATABASE.
      *
      * @return the loaded {@link RepositoryConfig}
      * @throws RepositoryException if the file is missing, unreadable, or contains invalid properties
      */
     public static RepositoryConfig load() {
         Properties properties = new Properties();
-        try (InputStream in = RepositoryConfig.class.getResourceAsStream(RESOURCE)) {
-            if (in == null) {
-                throw new RepositoryException("Configuration file " + RESOURCE + " was not found on the classpath");
-            }
+        if (!Files.exists(CONFIG_FILE)) {
+            throw new RepositoryException("Configuration file " + CONFIG_FILE.toAbsolutePath()
+                    + " was not found; copy config.example.properties to config.properties");
+        }
+        try (InputStream in = Files.newInputStream(CONFIG_FILE)) {
             properties.load(in);
         } catch (IOException e) {
-            throw new RepositoryException("Cannot read the configuration file " + RESOURCE, e);
+            throw new RepositoryException("Cannot read the configuration file " + CONFIG_FILE.toAbsolutePath(), e);
         }
         RepositoryType type = parseType(require(properties, "repository.type"));
         return Optional.ofNullable(LOADERS.get(type))

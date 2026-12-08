@@ -1,106 +1,79 @@
-Laborator 4 - Retea de socializare (refactorizare in stil Java 8)
+Laborator 5 - Retea de socializare (PostgreSQL / JDBC)
 
-Aplicatia face ce facea la laboratorul 3 (aceleasi fisiere de date, aceleasi mesaje de eroare, aceleasi
-rezultate). Singurele adaosuri: regula noua de validare (vezi 2), sortarea prieteniilor dupa data si optiunea
-9 din meniu (cautare de utilizatori dupa criterii, cu UserCriteria), doar din consola.
+Pornit de la laboratorul 4 (readme-ul lui a ramas in readme_lab4.txt). Nu sunt cerinte functionale noi: aceleasi
+functionalitati, cu datele in baza de date; la "Add user" aplicatia afiseaza id-ul primit de la stocare.
 
-1. Tabel inainte / dupa (bucle inlocuite)
- Clasa.metoda                      | Lab 3                         | Lab 4 (operatii de stream)
- ----------------------------------+-------------------------------+--------------------------------------------
- UserService.removeUser            | for peste prietenii + if      | findAll(FriendshipCriteria.involving(id)) ->
-                                   |                               | map(Friendship::getId) ->
-                                   |                               | forEach(friendshipRepository::delete)
- UserService.nextId                | for cu Math.max              | map(User::getId) -> reduce(0L, Long::max)
- UserService.findUsers             | (nu exista)                   | findAll(Predicate) -> sorted(comparing ...
-                                   |                               | thenComparing) -> collect(toList)
- FileRepository.loadFromFile       | while(readLine) cu contor     | Files.lines (try-with-resources) -> collect;
-                                   |                               | IntStream.range(0, linii.size()) -> forEach
- FileRepository.writeToFile        | for + writer.write            | stream -> map(formatter) -> collect ->
-                                   |                               | Files.write
- Network (constructor)             | doua for-uri cu put/add       | map+collect(toSet); filter -> findFirst ->
-                                   |                               | ifPresent; flatMap -> collect(groupingBy,
-                                   |                               | mapping, toSet); collect(toMap, TreeMap::new)
- Network.componentOf (BFS)         | while + coada + visited       | expand(): flatMap -> filter -> collect(
-                                   |                               | toCollection(TreeSet::new)), recursiv
- Network.connectedComponents       | for + visited                 | map(componentOf) -> distinct ->
-                                   |                               | map(ArrayList::new) -> collect
- Network.mostSociableCommunities   | for + best.clear()            | map -> collect; max(comparingInt) -> Optional
-                                   |                               | -> map -> filter -> collect; orElseGet
- ConsoleUI.printUsers / print-     | for-each                      | stream -> map(this::describe) ->
- Friendships / printMostSociable   |                               | forEach(System.out::println)
- ConsoleUI.run                     | while + switch cu 8 case-uri  | Stream.generate(...).anyMatch(handleOption) +
-                                   |                               | Map<String, Runnable> cu referinte la metode
- Operatii intermediare (leaga stream-ul, nu executa nimic): filter, map, flatMap, sorted, distinct,
- IntStream.range. Operatii terminale (executa pipeline-ul, stream-ul nu mai poate fi reutilizat): collect,
- forEach, findFirst, max, reduce, anyMatch.
- Functiile date lui filter/map nu modifica date din afara stream-ului (conectarea componentelor se face
- fara multime "visited" partajata).
+1. Baza de date
+- Script: sql/schema.sql (baza socialnetwork; se poate rula de mai multe ori, nu sterge nimic).
+  users(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, first_name VARCHAR NOT NULL, last_name VARCHAR NOT NULL)
+  friendships(id1, id2 BIGINT, friends_from TIMESTAMP NOT NULL, PRIMARY KEY (id1, id2), CHECK (id1 < id2)),
+  id1 si id2 chei straine catre users(id). Friendship pastreaza deja id1 < id2 (min/max in constructor).
+- Stergerea prieteniilor unui utilizator sters: ALEGERE = stergere explicita in service (UserService.removeUser),
+  FARA ON DELETE CASCADE. Justificare:
+  * aplicatia are trei tipuri de stocare (MEMORY, FILE, DATABASE); doar baza de date ar putea face cascada, iar
+    fisierul si memoria au nevoie oricum de stergerea explicita. Regula "utilizatorul sters isi pierde prieteniile"
+    ramane intr-un singur loc (service) si se comporta la fel pentru toate cele trei tipuri;
+  * cheile straine raman ca plasa de siguranta: o stergere directa din pgAdmin a unui utilizator care are
+    prietenii este refuzata (constrangere incalcata), nu lasa randuri orfane;
+  * dezavantaj: stergerea prieteniilor si a utilizatorului sunt operatii separate, deci nu sunt atomice; daca se
+    opreste serverul intre ele raman prietenii fara utilizatorul sters (se reia stergerea). Cu ON DELETE CASCADE
+    ar fi atomic; ar fi urmatorul pas (tranzactie in service).
 
-2. Interfete functionale folosite si unde
-- Validator<T> (@FunctionalInterface, metoda default andThen): in Main, regula noua este o lambda (prenumele
-  si numele au cel putin 2 caractere), compusa cu UserValidator prin andThen, fara clasa noua si fara a
-  modifica UserValidator. Atentie: este o regula noua, deci un nume de o litera nu mai este acceptat.
-- Predicate<User>/Predicate<Friendship>: UserCriteria (firstNameStartingWith, lastNameStartingWith,
-  hasShortLastName), FriendshipCriteria (involving), folosite prin Repository.findAll(Predicate) (metoda
-  default: removeUser, UserService.findUsers) si combinate cu or/negate. Nu exista findByLastName in repository.
-- Optiunea 9 din meniu (ConsoleUI.searchUsers): utilizatorul alege din consola un criteriu (1 prenumele
-  incepe cu, 2 numele incepe cu, 3 prenumele sau numele incepe cu = or, 4 prenumele nu incepe cu = negate,
-  5 nume scurt, cel mult 4 caractere). Criteriile sunt intr-un Map<String, Supplier<Predicate<User>>>
-  (ConsoleUI.initSearchCriteria): un criteriu nou inseamna o lambda in plus, fara metoda noua in repository
-  sau service. Rezultatul vine din UserService.findUsers, sortat dupa nume, apoi prenume.
-- Function<Validator<E>, Repository<ID, E>>: RepositoryFactory, cate un Map<RepositoryType, Function>
-  pentru utilizatori si prietenii; nu mai exista switch in factory.
-- Function<String, E> si Function<E, String>: FileRepository (conversia linie <-> entitate).
-- Comparator: Comparator.comparing(...).thenComparing(...) in UserService.findUsers si
-  FriendshipService.getAllFriendships; comparingInt in Network.mostSociableCommunities.
-- Runnable: actiunile din meniul ConsoleUI.
-- Referinte la metode: statica (FileFormats::parseUser, FileFormats::formatUser; UserCriteria::hasShortLastName
-  este o metoda statica boolean, folosita ca Predicate<User> in criteriul 5 al optiunii 9), de instanta a unui obiect
-  anume (System.out::println, friendshipRepository::delete, this::describe), de instanta a unui obiect oarecare
-  (User::getId, Friendship::getId, Community::getLongestPath) si constructor (InMemoryRepository::new,
-  ArrayList::new, TreeSet::new, TreeMap::new).
+2. Repository-urile JDBC (UserDbRepository, FriendshipDbRepository)
+- Implementeaza Repository<ID, E>. (In enunt apar ca UtilizatorDbRepository / PrietenieDbRepository; proiectul
+  are numele in engleza din laboratorul 2.)
+- Conexiunea: DriverManager.getConnection(url, user, password) cu parametrii primiti de la factory, deschisa pentru
+  fiecare operatie. Connection, PreparedStatement si ResultSet sunt in try-with-resources (verificat: dupa un
+  scenariu complet nu ramane nimic deschis).
+- Toate interogarile sunt PreparedStatement cu ?; nicio valoare nu se concateneaza in SQL. Singurele siruri SQL
+  construite din text sunt constante (lista de coloane).
+- Id generat pentru User: INSERT fara coloana id, prepareStatement(sql, Statement.RETURN_GENERATED_KEYS),
+  id-ul din getGeneratedKeys() se pune pe obiect cu setId; save cere id null pentru User (IllegalArgumentException
+  altfel), pentru ca id-ul il alege baza de date. MEMORY si FILE genereaza id-ul in repository
+  (InMemoryRepository primeste un Function<Set<ID>, ID>, generatorul este in RepositoryFactory); service-ul nu mai
+  calculeaza id-ul (a disparut UserService.nextId).
+- Contractul Repository:
+  * update(E) -> Optional<E>: empty daca s-a modificat (executeUpdate() != 0), Optional.of(entitatea) daca id-ul nu
+    exista; delete(id) intoarce entitatea stearsa (DELETE ... RETURNING, intr-o singura interogare); argument null ->
+    IllegalArgumentException; validarea se face inainte de save si update (la o entitate invalida nu se trimite
+    nimic spre baza de date); delete pentru un id inexistent ramane RepositoryException, ca in labul 3 si 4.
+- O singura bucla in pachetul repository: while (rs.next()) in JdbcSupport.mapAll. ResultSet este un cursor, nu o
+  colectie, deci nu se poate transforma in stream; bucla este scrisa o singura data si folosita de ambele
+  repository-uri (restrictia din lab 4 este despre parcurgerea colectiilor).
 
-3. Optional in Repository
-- Repository.findOne intoarce Optional<E> (inca de la laboratorul 3), deci am pastrat Optional, nu null:
-  apelantul trebuie sa trateze cazul "nu exista"; in service se folosesc orElseThrow (getUser, requireUser,
-  removeFriendship), ifPresent (addFriendship) si orElse/orElseGet pentru max. Nu se apeleaza get() fara verificare.
-- Repository.delete ramane cu exceptie (RepositoryException) daca id-ul nu exista, ca la laboratorul 3.
-- findAll() intoarce Collection, deci are stream() direct; StreamSupport.stream este scris o singura data
-  in metoda ajutatoare toStream din service si in findAll(Predicate).
+3. Factory si configurare
+- Trecerea intre DATABASE, FILE si MEMORY se face doar din config.properties (repository.type); tot acolo sunt
+  db.url, db.user, db.password. RepositoryFactory ramane Map<RepositoryType, Function<...>>, fara switch.
+- config.properties (cu parola reala) este in .gitignore si se citeste din directorul de lucru; in git este
+  config.example.properties. RepositoryConfig.load() spune explicit daca fisierul lipseste.
+- build.gradle.kts adauga org.postgresql:postgresql:42.7.7; proiectul a trecut la Gradle (sursele sunt in
+  src/main/java, wrapper-ul din Seminarul 7). Rulare: ./gradlew run (directorul de lucru = radacina proiectului).
 
-4. Template Method sau Function in repository-urile pe fisier
-- S-a trecut de la mostenire (Template Method cu UserFileRepository si FriendshipFileRepository) la compozitie
-  functionala: o singura clasa FileRepository<ID, E> care primeste prin constructor Function<String, E> si
-  Function<E, String>.
-- Justificare: dispar doua subclase care aveau doar doua metode; FileRepository se ocupa doar de I/O (Files.lines,
-  Files.write), iar formatul liniei sta intr-un singur loc (FileFormats), transmis ca referinte la metode statice
-  din RepositoryFactory; un tip nou de entitate inseamna doua metode noi de conversie, nu o clasa noua (OCP);
-  loadFromFile este private, deci nu apelam din constructor metode suprascriptibile.
-- Dezavantaj: FileRepository ramane subclasa a InMemoryRepository (pastram datele in memorie si LSP);
-  doar conversia este compozitie.
+4. Tratarea exceptiilor
+- Fiecare SQLException este prinsa in repository si impachetata in RepositoryException cu cauza originala
+  (JdbcSupport.translate). Mesajul se alege dupa SQLState:
+  * clasa 08 (server oprit, host/port gresit)  -> "the database server cannot be reached; check that PostgreSQL ..."
+  * 23505 cheie duplicata, 23503 cheie straina, 23514 CHECK, 23502 NOT NULL
+  * 28P01/28000 parola gresita, 3D000 baza lipsa, 42P01 tabel lipsa (ruleaza sql/schema.sql)
+  * orice altceva -> "database error (SQLState ..): <mesaj>".
+- ConsoleUI prinde SocialNetworkException si afiseaza doar "Error: <mesaj>"; fara stack trace, fara catch gol,
+  fara catch (Exception). Aplicatia nu se opreste daca baza cade: repository-urile nu deschid conexiuni in
+  constructor, deci serverul oprit apare ca mesaj la prima operatie, iar dupa repornirea serverului aplicatia merge.
+- IllegalArgumentException (argument null) este eroare de programare si nu se prinde in UI.
 
-5. Bucle pastrate si de ce
-- Network.longestPath / extendPath: backtracking pentru cel mai lung drum (se extinde drumul curent, apoi se
-  revine). Are nevoie de multimea "onPath" modificabila si de iesirea timpurie cand drumul atinge toti membrii.
-  Cu stream-uri lambda-urile ar modifica multimea din afara stream-ului (efect secundar) sau ar copia drumul la
-  fiecare pas; pe un graf complet cu 11 utilizatori varianta cu stream-uri a durat ~13 s fata de ~1.3 s cu bucla.
-  Rezultatul este identic.
-- ConsoleUI.run nu are bucla clasica: Stream.generate(citeste optiunea).anyMatch(handleOption) se opreste la 0.
-- RepositoryConfig.load are inca un switch clasic pe RepositoryType: este configurarea, nu factory-ul.
+5. Alte schimbari fata de laboratorul 4
+- Repository: metoda noua update; Javadoc (@param, @return, @throws RepositoryException) pe clasele si metodele
+  noi sau modificate.
+- FriendshipValidator: corectat un NullPointerException cand un id este null (if -> else if).
+- UserService.addUser nu mai pune id-ul; UserService.updateUser foloseste contractul update.
+- ConsoleUI: a disparut catch-ul pentru UnsupportedOperationException (nu mai exista schelete).
 
-6. Comportament neschimbat si exceptii
-- Fisier lipsa: repository-ul porneste gol, fisierul se creeaza la primul save.
-- Linie corupta sau invalida: incarcarea se opreste cu RepositoryException (fisier, numar linie, linie, motiv;
-  cauza originala inlantuita), ca la laboratorul 3. Numarul liniei vine din IntStream.range. Linia nu mai este
-  doar ignorata cu un avertisment, pentru ca la primul save fisierul ar fi rescris fara ea si datele s-ar
-  pierde in tacere.
-- Exceptiile checked din lambda: Files.lines poate arunca UncheckedIOException la citire; este prinsa impreuna cu
-  IOException si impachetata in RepositoryException (cu cauza).
-- Persistenta in baza de date ramane schelet (UnsupportedOperationException), cerinta laboratorului 5.
-- Verificare: aceleasi scenarii rulate pe codul din lab 3 si pe cel din lab 4 (fisier normal, lipsa, linii
-  corupte, MEMORY, DATABASE) si 60 de retele aleatoare au dat aceleasi rezultate.
-
-7. Rulare
-- Main este in radacina sursei (src), config.properties este tot in src. Working directory = radacina proiectului
-  (data/ este cale relativa). Fisiere de test cu linii corupte: test_data/coruptUsers.csv si
-  test_data/coruptFriendships.csv (se copiaza peste data/users.csv si data/friendships.csv).
+6. Demonstratie (lista de verificare)
+- pgAdmin: ruleaza sql/schema.sql; dupa fiecare operatie din aplicatie, SELECT * FROM users / friendships.
+- id generat: "Add user" afiseaza id-ul; acelasi id apare in pgAdmin. Datele raman dupa repornirea aplicatiei.
+- repository.type: DATABASE -> FILE -> MEMORY, doar din config.properties.
+- Server oprit: opreste serviciul PostgreSQL, apasa orice optiune -> mesajul "cannot be reached", aplicatia merge mai
+  departe; porneste serverul si repeta.
+- Nume cu '); DROP TABLE users; -- : UserValidator (litere) il respinge inainte de baza de date, deci pentru
+  demonstratie se inlocuieste temporar in Main validatorul cu `user -> { }` (sau se apeleaza direct
+  repository-ul). Textul este salvat ca atare, tabelul users ramane, pentru ca valorile sunt parametri (?).
