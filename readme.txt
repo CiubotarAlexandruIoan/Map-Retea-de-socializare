@@ -1,84 +1,67 @@
-Lab 6 - Social Network (paging)
+Lab 7 - Social Network (JavaFX GUI, friend requests)
 
-1. Functional requirement
-- The list of users (option 7) and the list of the friends of a user (new option 10) are shown page by page,
-  with "page x of y" (in the console: "Users - page 1 of 3 (7 in total)") and the commands n (next), p (previous),
-  q (quit).
-- The page size comes from config.properties, key page.size (missing key = 5; a value <= 0 or one that is not a
-  number gives a clear message at startup). config.example.properties contains the key.
-- For MEMORY and FILE option 7 shows the whole list, as before; option 10 says that paging requires DATABASE.
-- Kept from lab 5: option 9 (update user) and the search of users with UserCriteria, which is now option 11
-  (option 10 is taken by the paged list of friends). Option 11 offers five criteria: first name starts with, last
-  name starts with, first or last name starts with, first name does not start with, short last name (at most
-  4 characters). Each criterion is a lambda that builds a Predicate<User>; the criteria are combined with or /
-  negate, and the repository and the service stay unchanged (UserService.findUsers). UserCriteria again has
-  lastNameStartingWith.
+1. What changed compared to lab 6
+- The console UI (ui/ConsoleUI, Main) is replaced by a JavaFX GUI. Everything else (domain, validators, repositories,
+  paging, services, RepositoryFactory) is kept. The GUI needs repository.type=DATABASE (paging and friend requests).
+- New: friend requests (FriendRequest), the table friend_requests, the Observer pattern, the controllers and the
+  .fxml windows.
 
-2. Paging (package util.paging)
-- Pageable(pageNumber, pageSize): pages are counted from 0. The validation is in the constructor: pageNumber < 0
-  or pageSize <= 0 -> IllegalArgumentException, so a wrong request never reaches the repository. getOffset()
-  returns pageNumber * pageSize as a long (no overflow for large numbers).
-- Page<E>(elementsOnPage, totalNumberOfElements): the list is unmodifiable; getTotalPages(pageSize) computes the
-  number of pages (0 if there are no elements). In the model elementsOnPage was an Iterable; here it is a List so
-  that the UI can use streams.
-- PagingRepository<ID, E> extends Repository<ID, E>: Page<E> findAllOnPage(Pageable). The variant with Sort from
-  the seminar is not required and was not done.
-- FriendshipPagingRepository extends Repository<Tuple<Long,Long>, Friendship>:
-  Page<User> findFriendsOnPage(Long, Pageable). A separate interface so that the service does not depend on the
-  JDBC class (the same reason why PagingRepository exists).
+2. Setup
+- Run schema.sql (lab 5), then friend_requests.sql in pgAdmin. demo_paging.sql (lab 6) adds 12 demo users.
+- config.properties: repository.type=DATABASE, page.size=5 (copy config.example.properties).
+- Run: ./gradlew run (main class app.StartApplication, module lab7map), or run StartApplication from IntelliJ.
+- JavaFX: plugin org.openjfx.javafxplugin in build.gradle.kts (modules javafx.controls, javafx.fxml);
+  src/main/java/module-info.java: requires javafx.controls, javafx.fxml, java.sql, org.postgresql.jdbc; opens controller
+  to javafx.fxml (@FXML); opens domain to javafx.base (PropertyValueFactory); exports app to javafx.graphics.
+  Because of module-info.java the old Main (default package) was removed; the entry point is app.StartApplication.
+- The windows are in src/main/resources/view/*.fxml (main-view, friends-view, requests-view, edit-user-view).
 
-3. The DB repositories
-- UserDbRepository implements PagingRepository: SELECT ... FROM users ORDER BY id LIMIT ? OFFSET ?, plus
-  SELECT count(*) FROM users, both on the SAME connection (try-with-resources). If total = 0 the page query is
-  not sent anymore (as in the seminar). ORDER BY id is needed: without it the order of the pages is not
-  guaranteed.
-- FriendshipDbRepository.findFriendsOnPage(userId, pageable): A SINGLE SELECT with a JOIN, paged in SQL:
-    SELECT u.id, u.first_name, u.last_name
-    FROM friendships f JOIN users u ON u.id = CASE WHEN f.id1 = ? THEN f.id2 ELSE f.id1 END
-    WHERE f.id1 = ? OR f.id2 = ?
-    ORDER BY u.id LIMIT ? OFFSET ?
-  CASE picks the "other end" of the friendship (a friendship is stored only once, with id1 < id2, so the user can
-  be in either column). The total comes from a count(*) on the same connection, with the same condition
-  (id1 = ? OR id2 = ?). Nothing is paged in Java; all the values are parameters (?).
-- SQL errors go through JdbcSupport.translate, so "server stopped" and the other messages from lab 5 work here
-  too. The only loop in the repository package remains JdbcSupport.mapAll (the rule from lab 4).
+3. Architecture (MVC + Observer)
+- util.observer: Observer (update()), Observable (add/remove/notifyObservers), AbstractObservable (the list of observers).
+- UserService, FriendshipService and FriendRequestService extend AbstractObservable and call notifyObservers() after
+  every successful add / update / remove / send / approve / reject.
+- StartApplication builds the repositories (RepositoryFactory) and the three services and gives them to MainController
+  through setServices(...). Controllers call only services (no SQL).
+- MainController is the Observer of the three services: on update() it reloads the page of users and keeps the selected
+  user. The selected user is the current user: MainController gives him to FriendsController and
+  FriendRequestsController (included in main-view.fxml with fx:include), which reload their tables.
+- PageNavigation holds the current page and the text "Pagina x din y" for both paged tables (users, friends).
+- MessageAlert (information / error / confirmation) is the only place that builds Alerts.
 
-4. Service and UI
-- UserService.getUsersPage(pageNumber, pageSize) and FriendshipService.getFriendsPage(userId, pageNumber,
-  pageSize): they build the Pageable (so IllegalArgumentException for wrong values), check whether the repository
-  supports paging (otherwise a ServiceException with a clear message), and getFriendsPage also checks that the
-  user exists (ServiceException). A page after the last one returns an empty page with the correct total; a user
-  without friends returns an empty page with total 0, and the UI prints "<id - name> has no friends.".
-- ConsoleUI contains no SQL and does not know about LIMIT/OFFSET: it asks the service for pages. Every move
-  (n / p) asks for the page again, so the number of pages is always current; if users were deleted meanwhile and
-  the current page no longer exists, the UI goes back to the last existing page. IllegalArgumentException is not
-  caught in the UI (programming error; page.size is already validated at startup).
-- The navigation is written without classic loops (Stream.generate(...).anyMatch(...)), like the rest of
-  ConsoleUI.
+4. Friend requests
+- FriendRequest(id, from, to, status, date); FriendRequestStatus = PENDING / APPROVED / REJECTED;
+  FriendRequestValidator.
+- friend_requests(id generated, from_id, to_id -> users(id) ON DELETE CASCADE, status CHECK, date), CHECK from_id <> to_id.
+- FriendRequestDbRepository implements Repository<Long, FriendRequest> (JDBC, same style as UserDbRepository;
+  update changes only the status). RepositoryFactory.createFriendRequestRepository (DATABASE only).
+- Rules in FriendRequestService (ServiceException with a specific message):
+  * sendRequest: both users exist; not to himself; not to an existing friend; not when a PENDING request exists between
+    the two users in any direction (a REJECTED or APPROVED one does not block a new request);
+  * approve / reject: only the recipient answers, only a PENDING request (so only once); approve saves the friendship
+    (FriendshipService.addFriendship), then the status becomes APPROVED; reject only changes the status.
+  * getReceivedRequests(userId): the requests received, newest first. FriendshipService.areFriends is new.
 
-5. Other changes
-- RepositoryConfig: new field pageSize (getPageSize()). Main passes it to ConsoleUI.
-- ConsoleUI: option 11 (search users) restored from lab 5, with the criteria map (searchCriteria) and the method
-  searchUsers; UserCriteria.lastNameStartingWith restored.
-- demo_paging.sql: 12 users (Demo User01..12) and 9 friendships for the first one; the last 2 have no friends.
-  The names contain digits, so they are inserted directly into the database (UserValidator would reject them from
-  the application).
-- The database schema was not changed (schema.sql stays the one from lab 5).
+5. The GUI
+- Main window: users table (ID, first name, last name) with Inapoi / Inainte and "Pagina x din y"; Adauga / Modifica /
+  Sterge (Modifica and Sterge are disabled without a selection; Sterge asks for confirmation). Adauga / Modifica open
+  edit-user-view.fxml in a separate modal window (EditUserController.setService(service, user), user == null for Adauga).
+- Right side, for the selected user: his friends (paged) with "Sterge prieten" (asks for confirmation, removes the
+  friendship), and the requests he received (id, from, status, date dd.MM.yyyy HH:mm) with Accepta / Respinge (enabled only
+  for a PENDING request), and "Trimite cerere catre: [user] [Trimite]" which sends a request from the selected user.
+  The invitation is accepted by selecting the invited user and pressing Accepta.
 
-6. Demo (checklist)
-- Run schema.sql, then demo_paging.sql in pgAdmin; in config.properties: repository.type=DATABASE, page.size=5.
-- Option 7: 12 users = 3 pages (5 + 5 + 2); n, n, n (message "last page"), p, p, p (message "first page").
-- Add 3 users (option 1), enter 7 again: 15 users = 3 pages; add one more: 4 pages. Delete users (option 2): the
-  number of pages decreases.
-- Option 10 with the id of the first demo user (9 friends = 2 pages); then with one of his friends (1 friend);
-  then with one of the last two (no friends -> message); then with a non-existent id (error message).
-- Option 11: criterion 1 with "Demo" lists the demo users; criterion 5 lists the users whose last name has at
-  most 4 characters; an unknown criterion prints "Error: Unknown criterion ...".
-- pgAdmin: the same queries with EXPLAIN show a single SELECT with a join and a Limit.
-- repository.type=FILE or MEMORY: option 7 shows the whole list, option 10 explains that paging requires
-  DATABASE; option 11 works for all three types.
-- Checked during development: the queries (page, page after the last one, symmetric friendship, no friends) on
-  PostgreSQL 16; the service and the UI navigation with in-memory test repositories (wrong values, empty page,
-  number of pages after adding/deleting). The JDBC driver could not be downloaded in the development
-  environment, so the JDBC classes themselves (UserDbRepository / FriendshipDbRepository) have to be run once on
-  your side: ./gradlew run.
+6. Exceptions
+- Every controller catches SocialNetworkException (the parent of ValidationException, RepositoryException and
+  ServiceException) | IllegalArgumentException and shows e.getMessage() with MessageAlert. No stack trace, no empty catch,
+  no catch (Exception e). Startup errors (missing config, DB down, repository.type != DATABASE) are shown the same way.
+
+7. Demo (checklist)
+- Select user 1 (has 9 friends from demo_paging.sql); send a request to a user who is not his friend -> it appears at that
+  user's requests as PENDING. Select the invited user -> Accepta: the friendship appears at both users (friends tables).
+- Send another request and Respinge it: status REJECTED, no friendship.
+- Send a request again while one is PENDING (also from the other user) -> error "already a pending friend request".
+  Also try: to himself, to an existing friend. Answering a request twice is not possible from the GUI (the buttons are
+  disabled for answered requests); answering as a user who is not the recipient is refused in the service.
+- Sterge prieten removes a friendship; after that a new request between the two users is allowed again.
+- pgAdmin: SELECT * FROM friend_requests ORDER BY id;  (statuses PENDING / APPROVED / REJECTED);
+  SELECT * FROM friendships;  deleting a user removes his requests (ON DELETE CASCADE).git add readme.txt
