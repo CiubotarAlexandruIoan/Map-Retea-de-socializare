@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<HBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+      fx:controller="controller.MainController" spacing="16" prefWidth="1100" prefHeight="640">
+    <padding><Insets top="16" right="16" bottom="16" left="16"/></padding>
+
+    <VBox spacing="8" prefWidth="460" minWidth="380">
+        <Label text="Utilizatori" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+        <TableView fx:id="usersTable" VBox.vgrow="ALWAYS">
+            <placeholder><Label text="Niciun utilizator"/></placeholder>
+            <columns>
+                <TableColumn fx:id="idColumn" text="ID" sortable="false" prefWidth="50"/>
+                <TableColumn fx:id="firstNameColumn" text="Prenume" sortable="false" prefWidth="170"/>
+                <TableColumn fx:id="lastNameColumn" text="Nume" sortable="false" prefWidth="170"/>
+            </columns>
+            <columnResizePolicy>
+                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
+            </columnResizePolicy>
+        </TableView>
+        <HBox spacing="8" alignment="CENTER_LEFT">
+            <Button fx:id="previousButton" text="Inapoi" onAction="#onPrevious"/>
+            <Label fx:id="pageLabel"/>
+            <Button fx:id="nextButton" text="Inainte" onAction="#onNext"/>
+        </HBox>
+        <HBox spacing="8">
+            <Button text="Adauga" onAction="#onAdd"/>
+            <Button fx:id="editButton" text="Modifica" onAction="#onEdit"/>
+            <Button fx:id="deleteButton" text="Sterge" onAction="#onDelete"/>
+        </HBox>
+    </VBox>
+
+    <VBox spacing="16" HBox.hgrow="ALWAYS">
+        <fx:include fx:id="friends" source="friends-view.fxml"/>
+        <fx:include fx:id="requests" source="requests-view.fxml"/>
+    </VBox>
+</HBox>

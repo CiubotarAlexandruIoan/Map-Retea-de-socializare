@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+      fx:controller="controller.FriendRequestsController" spacing="8" VBox.vgrow="ALWAYS">
+    <Label fx:id="titleLabel" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+    <TableView fx:id="requestsTable" VBox.vgrow="ALWAYS">
+        <placeholder><Label text="Nicio cerere primita"/></placeholder>
+        <columns>
+            <TableColumn fx:id="idColumn" text="ID cerere" sortable="false" prefWidth="70"/>
+            <TableColumn fx:id="fromColumn" text="De la (id)" sortable="false" prefWidth="80"/>
+            <TableColumn fx:id="statusColumn" text="Status" sortable="false" prefWidth="100"/>
+            <TableColumn fx:id="dateColumn" text="Data" sortable="false" prefWidth="160"/>
+        </columns>
+        <columnResizePolicy>
+            <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
+        </columnResizePolicy>
+    </TableView>
+    <HBox spacing="8">
+        <Button fx:id="approveButton" text="Accepta" onAction="#onApprove"/>
+        <Button fx:id="rejectButton" text="Respinge" onAction="#onReject"/>
+    </HBox>
+    <HBox spacing="8" alignment="CENTER_LEFT">
+        <Label text="Trimite cerere catre:"/>
+        <ComboBox fx:id="recipientBox" prefWidth="220"/>
+        <Button fx:id="sendButton" text="Trimite" onAction="#onSend"/>
+    </HBox>
+</VBox>

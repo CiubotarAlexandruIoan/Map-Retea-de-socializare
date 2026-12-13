@@ -5,6 +5,7 @@ import domain.Tuple;
 import domain.User;
 import domain.validators.Validator;
 import exceptions.RepositoryException;
+import domain.FriendRequest;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -48,6 +49,8 @@ public class RepositoryFactory {
                 ));
         userCreators.put(RepositoryType.DATABASE,
                 validator -> new UserDbRepository(validator, config.getDbUrl(), config.getDbUser(), config.getDbPassword()));
+        requestCreators.put(RepositoryType.DATABASE,
+                validator -> new FriendRequestDbRepository(validator, config.getDbUrl(), config.getDbUser(), config.getDbPassword()));
         friendshipCreators.put(RepositoryType.MEMORY, InMemoryRepository::new);
         friendshipCreators.put(RepositoryType.FILE,
                 validator -> new FileRepository<>(
@@ -82,5 +85,19 @@ public class RepositoryFactory {
         return Optional.ofNullable(friendshipCreators.get(config.getType()))
                 .map(creator -> creator.apply(validator))
                 .orElseThrow(() -> new RepositoryException("Unhandled repository type " + config.getType()));
+    }
+    private final Map<RepositoryType, Function<Validator<FriendRequest>, Repository<Long, FriendRequest>>> requestCreators =
+            new EnumMap<>(RepositoryType.class);
+    /**
+     * Creates the friend request repository; friend requests are stored only for {@code DATABASE}.
+     *
+     * @param validator the validator for {@link FriendRequest} entities
+     * @return the created {@link Repository}
+     * @throws RepositoryException if the configured repository type is not {@code DATABASE}
+     */
+    public Repository<Long, FriendRequest> createFriendRequestRepository(Validator<FriendRequest> validator) {
+        return Optional.ofNullable(requestCreators.get(config.getType()))
+                .map(creator -> creator.apply(validator))
+                .orElseThrow(() -> new RepositoryException("Friend requests need repository.type=DATABASE in config.properties"));
     }
 }

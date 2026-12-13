@@ -1,5 +1,6 @@
 plugins {
     application
+    id("org.openjfx.javafxplugin") version "0.1.0"
 }
 
 repositories {
@@ -7,8 +8,13 @@ repositories {
 }
 
 dependencies {
-    // JDBC driver for PostgreSQL (used by UserDbRepository and FriendshipDbRepository)
+    // JDBC driver for PostgreSQL (used by the *DbRepository classes)
     implementation("org.postgresql:postgresql:42.7.7")
+}
+
+javafx {
+    version = "21.0.5"
+    modules = listOf("javafx.controls", "javafx.fxml")
 }
 
 java {
@@ -21,11 +27,7 @@ tasks.withType<JavaCompile> {
 }
 
 application {
-    // Main is in the default package, as in the previous labs
-    mainClass.set("Main")
-}
-
-tasks.named<JavaExec>("run") {
-    // the console menu reads from System.in; the working directory (project root) holds config.properties and data/
-    standardInput = System.`in`
+    // the module declared in src/main/java/module-info.java and the class with main
+    mainModule.set("lab7map")
+    mainClass.set("app.StartApplication")
 }

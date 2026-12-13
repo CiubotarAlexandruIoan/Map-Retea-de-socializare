@@ -9,6 +9,7 @@ import repository.FriendshipPagingRepository;
 import repository.Repository;
 import util.paging.Page;
 import util.paging.Pageable;
+import util.observer.AbstractObservable;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -20,7 +21,7 @@ import java.util.stream.StreamSupport;
 /**
  * Service providing operations on {@link Friendship} entities.
  */
-public class FriendshipService {
+public class FriendshipService extends AbstractObservable {
     private final Repository<Long, User> userRepository;
     private final Repository<Tuple<Long, Long>, Friendship> friendshipRepository;
     public FriendshipService(Repository<Long, User> userRepository, Repository<Tuple<Long, Long>, Friendship> friendshipRepository) {
@@ -46,6 +47,7 @@ public class FriendshipService {
             throw new ServiceException("Users " + firstUserId + " and " + secondUserId + " are already friends");
         });
         friendshipRepository.save(friendship);
+        notifyObservers();
         return friendship;
     }
     /**
@@ -60,7 +62,9 @@ public class FriendshipService {
         Friendship friendship = new Friendship(firstUserId, secondUserId);
         friendshipRepository.findOne(friendship.getId())
                 .orElseThrow(() -> new ServiceException("Users " + firstUserId + " and " + secondUserId + " are not friends"));
-        return friendshipRepository.delete(friendship.getId());
+        Friendship removed= friendshipRepository.delete(friendship.getId());
+        notifyObservers();
+        return removed;
     }
     private User requireUser(Long id) {
         return userRepository.findOne(id)
@@ -110,5 +114,16 @@ public class FriendshipService {
         }
         requireUser(userId);
         return pagingRepository.findFriendsOnPage(userId, pageable);
+    }
+    /**
+     * Tells whether two users are friends.
+     *
+     * @param firstUserId  ID of the first user
+     * @param secondUserId ID of the second user
+     * @return true if there is a friendship between them
+     * @throws RepositoryException if the persistence layer fails
+     */
+    public boolean areFriends(Long firstUserId, Long secondUserId) {
+        return friendshipRepository.findOne(new Friendship(firstUserId, secondUserId).getId()).isPresent();
     }
 }

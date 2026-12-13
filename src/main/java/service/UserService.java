@@ -12,6 +12,8 @@ import util.paging.Page;
 import util.paging.Pageable;
 import domain.FriendshipCriteria;
 import domain.UserCriteria;
+import util.observer.AbstractObservable;
+
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -22,7 +24,7 @@ import java.util.stream.Collectors;
 /**
  * Service providing operations on {@link User} entities.
  */
-public class UserService {
+public class UserService extends AbstractObservable {
     private final Repository<Long, User> userRepository;
     private final Repository<Tuple<Long, Long>, Friendship> friendshipRepository;
     public UserService(Repository<Long, User> userRepository, Repository<Tuple<Long, Long>, Friendship> friendshipRepository) {
@@ -42,6 +44,7 @@ public class UserService {
     public User addUser(String firstName, String lastName) {
         User user = new User(clean(firstName), clean(lastName));
         userRepository.save(user);
+        notifyObservers();
         return user;
     }
     /**
@@ -61,6 +64,7 @@ public class UserService {
         userRepository.update(updated).ifPresent(missing -> {
             throw new ServiceException("There is no user with id " + id);
         });
+        notifyObservers();
         return updated;
     }
     /**
@@ -76,6 +80,7 @@ public class UserService {
                 .map(Friendship::getId)
                 .forEach(friendshipRepository::delete);
         userRepository.delete(id);
+        notifyObservers();
         return user;
     }
     /**

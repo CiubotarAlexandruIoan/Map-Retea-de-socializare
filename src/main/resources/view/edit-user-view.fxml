@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<GridPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+          fx:controller="controller.EditUserController" hgap="10" vgap="10">
+    <padding><Insets top="16" right="16" bottom="16" left="16"/></padding>
+
+    <Label text="Prenume" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+    <TextField fx:id="firstNameField" prefWidth="220" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+
+    <Label text="Nume" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+    <TextField fx:id="lastNameField" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+
+    <HBox spacing="8" alignment="CENTER_RIGHT" GridPane.rowIndex="2" GridPane.columnIndex="0" GridPane.columnSpan="2">
+        <Button text="Renunta" cancelButton="true" onAction="#onCancel"/>
+        <Button text="Salveaza" defaultButton="true" onAction="#onSave"/>
+    </HBox>
+</GridPane>

@@ -27,8 +27,8 @@ final class JdbcSupport {
             "23502", "a required (NOT NULL) value is missing",
             "28P01", "authentication failed; check db.user and db.password in config.properties",
             "28000", "authentication failed; check db.user and db.password in config.properties",
-            "3D000", "the database does not exist; create it and run sql/schema.sql",
-            "42P01", "a table is missing; run sql/schema.sql on the database");
+            "3D000", "the database does not exist; create it and run schema.sql and friend_requests.sql",
+            "42P01", "a table is missing; run schema.sql and friend_requests.sql on the database");
 
     private JdbcSupport() {
     }
